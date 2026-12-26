@@ -87,3 +87,45 @@ async def test_legacy_login_response_is_not_usable(api, aioclient_mock):
     )
     with pytest.raises(InvalidResponse):
         await api.login("test@example.org", "secret")
+
+
+@pytest.mark.parametrize(
+    "payload", [None, {}, {"token": " "}, {"refresh_token": "only"}]
+)
+async def test_reject_unusable_refresh_response(api, aioclient_mock, payload):
+    aioclient_mock.post(f"{ROOT}/token/refresh", json={"data": payload})
+    with pytest.raises(InvalidResponse):
+        await api.refresh("42", "saved")
+
+
+async def test_refresh_can_reuse_existing_refresh_token(api, aioclient_mock):
+    aioclient_mock.post(f"{ROOT}/token/refresh", json={"access_token": "new"})
+    assert await api.refresh("42", "saved") == Session("42", "new", "saved")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"unexpected": []},
+        [None],
+        [{"id": 1}, {"name": "Missing ID"}],
+        [{"id": "  "}],
+        [{"id": True}],
+    ],
+)
+async def test_invalid_inventory_does_not_return_partial_devices(
+    api, aioclient_mock, payload
+):
+    aioclient_mock.get(f"{ROOT}/users/42/petcubes", json={"data": payload})
+    with pytest.raises(InvalidResponse):
+        await api.discover(Session("42", "short", "long"))
+    assert aioclient_mock.call_count == 1
+
+
+async def test_login_timeout_does_not_retry_password(api, aioclient_mock):
+    aioclient_mock.post(f"{ROOT}/login", exc=TimeoutError("private detail"))
+    with pytest.raises(PetcubeError) as raised:
+        await api.login("test@example.org", "secret")
+    assert type(raised.value) is PetcubeError
+    assert "private detail" not in str(raised.value)
+    assert aioclient_mock.call_count == 1

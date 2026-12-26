@@ -49,10 +49,12 @@ uv venv --python 3.14
 uv pip install --group dev
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
-.venv/bin/python -m pytest -q
+.venv/bin/python -m coverage run -m pytest -q
+.venv/bin/python -m coverage report
 ```
 
-The test runs in a disposable Home Assistant instance. No camera or Petcube
+CI requires 100% statement and branch coverage of the integration.
+Tests run in a disposable Home Assistant instance. No camera or Petcube
 account is required. GitHub Actions also runs hassfest and HACS validation.
 The HACS brands check is skipped until artwork is available.
 
