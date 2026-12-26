@@ -3,10 +3,15 @@
 An independent custom integration for Petcube cameras. The first target is the
 Bites 2 Lite. This project is unaffiliated with Petcube.
 
-**Development build.** Setup creates one empty Home Assistant entry for
-testing. The integration makes no network requests, stores no credentials,
-and adds no devices or entities. Account sign-in and device discovery are the
-next steps. Treat delivery and live video are still unimplemented.
+**Development build.** Sign in with a Petcube email and password to discover
+cameras under **Settings → Devices & services → Petcube**. Each camera gets
+a Home Assistant device with its name and, when available, model and firmware.
+This milestone creates no entities. Treat dispensing, live video, event
+notifications and two-way audio are not implemented.
+
+The integration uses an unofficial Petcube cloud API. The sign-in and
+discovery paths have been tested with simulated responses. They have not yet
+been verified with a real Bites 2 Lite. Petcube Care is not used by this code.
 
 ## Try it in a development instance
 
@@ -14,9 +19,22 @@ next steps. Treat delivery and live video are still unimplemented.
    `config/custom_components/` directory. Avoid overwriting another integration
    that uses the same `petcube` domain.
 2. Restart Home Assistant and open **Settings → Devices & services → Add integration**.
-3. Search for **Petcube** and confirm the development prompt.
-4. Reload the entry, then remove it when finished. Remove it before testing
-   a future build that requires sign-in.
+3. Search for **Petcube** and enter your email and Petcube password in Home
+   Assistant. Petcube may email you a sign-in notification. Google, Apple
+   and magic-link sign-in are not implemented.
+4. Check the device list. Reload the entry to repeat discovery after adding
+   or renaming a camera. Devices missing from a subsequent response are
+   retained to avoid deleting devices during temporary API failures.
+
+An empty entry from the first development build will ask you to sign in.
+Each account can have one entry. If the saved session expires, reauthenticate
+with the original account. A service outage triggers a setup retry instead.
+
+The integration sends your password to Petcube during sign-in. It saves the
+account ID and refresh token in Home Assistant's config entry. Treat Home
+Assistant storage and backups as sensitive. The password, email address and
+short-lived access token are not saved in the entry. Never share tokens or
+credentials in issues.
 
 The repository follows the HACS custom integration layout. Once published,
 add its GitHub URL to HACS as a custom repository of type **Integration**.

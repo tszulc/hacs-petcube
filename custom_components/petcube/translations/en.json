@@ -2,12 +2,24 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up Petcube",
-        "description": "This development build verifies installation only. It does not connect to your account or add camera controls. Continue to create a test entry?"
+        "title": "Sign in to Petcube",
+        "description": "Use your Petcube email and password. Petcube may send a sign-in notification. Home Assistant saves a refresh token to discover cameras without storing your password.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       }
     },
+    "error": {
+      "invalid_auth": "Petcube rejected the sign-in. Check your email and password.",
+      "cannot_connect": "Could not reach Petcube. Try again later.",
+      "invalid_response": "Petcube returned an unexpected response. Check for an integration update."
+    },
     "abort": {
-      "already_configured": "Petcube is already configured."
+      "already_configured": "This Petcube account is already configured.",
+      "unique_id_mismatch": "Sign in with the original Petcube account.",
+      "no_devices": "No cameras were found. Check the account in the Petcube app before trying again.",
+      "reauth_successful": "Petcube sign-in restored."
     }
   }
 }
