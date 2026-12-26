@@ -157,3 +157,66 @@ async def test_empty_development_entry_requests_login(hass, aioclient_mock):
     await hass.async_block_till_done()
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert aioclient_mock.call_count == 0
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"), [(400, "request_rejected"), (403, "access_denied")]
+)
+async def test_rejected_login_is_not_a_password_diagnosis(
+    hass, aioclient_mock, status, expected
+):
+    aioclient_mock.post(f"{ROOT}/login", status=status)
+    result = await sign_in(hass)
+    assert result["errors"] == {"base": expected}
+    assert aioclient_mock.call_count == 1
+
+
+async def test_listing_auth_error_is_not_a_login_failure(hass, aioclient_mock):
+    aioclient_mock.post(
+        f"{ROOT}/login",
+        json={"user": {"id": 42}, "access_token": "access", "refresh_token": "refresh"},
+    )
+    aioclient_mock.get(f"{ROOT}/users/42/petcubes", status=401)
+    result = await sign_in(hass)
+    assert result["errors"] == {"base": "session_rejected"}
+    assert aioclient_mock.call_count == 2
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_profile_lookup_after_token_only_login(hass, aioclient_mock):
+    aioclient_mock.post(
+        f"{ROOT}/login",
+        json={"data": {"access_token": "access", "refresh_token": "refresh"}},
+    )
+    aioclient_mock.get(f"{ROOT}/user/profile", json={"data": {"id": 42}})
+    aioclient_mock.get(f"{ROOT}/users/42/petcubes", json=CAMERAS)
+    aioclient_mock.post(f"{ROOT}/token/refresh", json={"token": "fresh"})
+    result = await sign_in(hass)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert aioclient_mock.mock_calls[1][3]["Authorization"] == "Bearer access"
+    assert result["result"].unique_id == "42"
+    assert result["result"].state is ConfigEntryState.LOADED
+
+
+async def test_retry_after_profile_access_denied(hass, aioclient_mock):
+    """A rejected profile request must not leave an entry or block a retry."""
+    aioclient_mock.post(
+        f"{ROOT}/login",
+        json={"data": {"access_token": "first", "refresh_token": "unused"}},
+    )
+    aioclient_mock.get(f"{ROOT}/user/profile", status=403)
+    rejected = await sign_in(hass)
+    assert rejected["type"] is FlowResultType.FORM
+    assert rejected["errors"] == {"base": "session_rejected"}
+    assert not hass.config_entries.async_entries(DOMAIN)
+    assert aioclient_mock.call_count == 2
+
+    aioclient_mock.clear_requests()
+    mock_account(aioclient_mock)
+    result = await hass.config_entries.flow.async_configure(
+        rejected["flow_id"], CREDENTIALS
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].state is ConfigEntryState.LOADED
+    assert result["result"].data == {"refresh_token": "rotated"}

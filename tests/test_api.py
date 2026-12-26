@@ -129,3 +129,12 @@ async def test_login_timeout_does_not_retry_password(api, aioclient_mock):
     assert type(raised.value) is PetcubeError
     assert "private detail" not in str(raised.value)
     assert aioclient_mock.call_count == 1
+
+
+@pytest.mark.parametrize("login", [[], {"access_token": "a", "refresh_token": "r"}])
+async def test_invalid_login_or_profile(api, aioclient_mock, login):
+    aioclient_mock.post(f"{ROOT}/login", json={"data": login})
+    aioclient_mock.get(f"{ROOT}/user/profile", json={"data": []})
+    with pytest.raises(InvalidResponse):
+        await api.login("test@example.org", "secret")
+    assert aioclient_mock.call_count == (2 if login else 1)

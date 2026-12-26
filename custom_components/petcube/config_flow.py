@@ -12,7 +12,13 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .api import AuthenticationError, InvalidResponse, PetcubeApi, PetcubeError
+from .api import (
+    AuthenticationError,
+    InvalidResponse,
+    LoginRejected,
+    PetcubeApi,
+    PetcubeError,
+)
 from .const import CONF_REFRESH_TOKEN, DOMAIN
 
 _LOGIN = vol.Schema(
@@ -54,8 +60,14 @@ class PetcubeConfigFlow(ConfigFlow, domain=DOMAIN):
                     self._abort_if_unique_id_configured()
 
                 cameras = await api.discover(session)
+            except LoginRejected as err:
+                errors["base"] = {
+                    400: "request_rejected",
+                    401: "invalid_auth",
+                    403: "access_denied",
+                }[err.status]
             except AuthenticationError:
-                errors["base"] = "invalid_auth"
+                errors["base"] = "session_rejected"
             except InvalidResponse:
                 errors["base"] = "invalid_response"
             except PetcubeError:

@@ -3,17 +3,20 @@
     "step": {
       "user": {
         "title": "Sign in to Petcube",
-        "description": "Use your Petcube email and password. Petcube may send a sign-in notification. Home Assistant saves a refresh token to discover cameras without storing your password.",
+        "description": "Use your Petcube account email and Petcube password. Google sign-in is not supported. Never enter your Google password here. Petcube may send a sign-in notification. Home Assistant stores a refresh token and account ID.",
         "data": {
           "email": "Email",
-          "password": "Password"
+          "password": "Petcube password"
         }
       }
     },
     "error": {
-      "invalid_auth": "Petcube rejected the sign-in. Check your email and password.",
+      "invalid_auth": "Petcube rejected the credentials (401). Verify email and password sign-in in the Petcube app. Signing in with Google does not verify a Petcube password.",
       "cannot_connect": "Could not reach Petcube. Try again later.",
-      "invalid_response": "Petcube returned an unexpected response. Check for an integration update."
+      "invalid_response": "Petcube returned an unexpected response. Check for an integration update.",
+      "request_rejected": "Petcube rejected the sign-in request (400). Check the email and password fields. If they work in the Petcube app, report this status to the integration maintainer.",
+      "access_denied": "Petcube denied this sign-in request (403). Check for a security notice from Petcube before trying again.",
+      "session_rejected": "Petcube issued a session but denied access to your profile or cameras. Check camera access in the Petcube app."
     },
     "abort": {
       "already_configured": "This Petcube account is already configured.",

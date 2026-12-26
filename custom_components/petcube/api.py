@@ -23,6 +23,14 @@ class AuthenticationError(PetcubeError):
     """Credentials or the current session were rejected."""
 
 
+class LoginRejected(AuthenticationError):
+    """Only a refusal from the password endpoint carries this status."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(status)
+        self.status = status
+
+
 class InvalidResponse(PetcubeError):
     """The API returned an unexpected response."""
 
@@ -81,6 +89,8 @@ class PetcubeApi:
                 timeout=ClientTimeout(total=15),
                 allow_redirects=False,
             ) as response:
+                if path == "login" and response.status in (400, 401, 403):
+                    raise LoginRejected(response.status)
                 if response.status in (401, 403) or (
                     response.status == 400 and body is not None
                 ):
@@ -101,13 +111,19 @@ class PetcubeApi:
     async def login(self, email: str, password: str) -> Session:
         """Exchange the password once. Never retain or retry it."""
         data = await self._request("login", body={"email": email, "password": password})
-        if not isinstance(data, dict) or not isinstance(data.get("user"), dict):
+        if not isinstance(data, dict):
             raise InvalidResponse
         access = _text(data.get("access_token"))
         refresh = _text(data.get("refresh_token"))
         if not access or not refresh:
             raise InvalidResponse
-        return Session(_identifier(data["user"].get("id")), access, refresh)
+        user = data.get("user")
+        if not isinstance(user, dict) or user.get("id") is None:
+            # The Android login response can contain only session tokens.
+            user = await self._request("user/profile", bearer=access)
+            if not isinstance(user, dict):
+                raise InvalidResponse
+        return Session(_identifier(user.get("id")), access, refresh)
 
     async def refresh(self, account_id: str, refresh_token: str) -> Session:
         """Renew without falling back to password sign-in."""
