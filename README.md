@@ -9,9 +9,11 @@ a Home Assistant device with its name and, when available, model and firmware.
 This milestone creates no entities. Treat dispensing, live video, event
 notifications and two-way audio are not implemented.
 
-The integration uses an unofficial Petcube cloud API. The sign-in and
-discovery paths have been tested with simulated responses. They have not yet
-been verified with a real Bites 2 Lite. Petcube Care is not used by this code.
+The integration uses an unofficial Petcube cloud API. One Bites 2 Lite
+was discovered successfully and appeared as `Petcube Bites 3` in Home
+Assistant. The integration does not use Petcube Care. See the
+[integration notes](docs/integration-notes.md) for the testing evidence,
+account flow, known limits and next steps for controls and live video.
 
 ## Install with HACS
 
