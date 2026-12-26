@@ -153,3 +153,48 @@ async def test_overlapping_press_is_rejected(hass, account, aioclient_mock):
             await first
     assert aioclient_mock.call_count == 2
     assert aioclient_mock.mock_calls[-1][2] == {"strength": 33}
+
+
+async def test_reload_drains_pending_throw(hass, account, aioclient_mock):
+    """No new dispenser may take over while a previous throw is outstanding."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+    old = account.runtime_data
+    aioclient_mock.post(REFRESH, json={"token": "fresh"})
+    aioclient_mock.get(
+        f"{ROOT}/users/42/petcubes",
+        json=[{"id": 1, "name": "Kitchen", "device_type": "Bites 3"}],
+    )
+
+    async def slow_launch(*args):
+        started.set()
+        await release.wait()
+
+    with patch.object(PetcubeApi, "dispense", side_effect=slow_launch) as launch:
+        first = asyncio.create_task(press(hass))
+        async with asyncio.timeout(5):
+            await started.wait()
+            reload_entry = asyncio.create_task(
+                hass.config_entries.async_reload(account.entry_id)
+            )
+            try:
+                while not old.unloading and not reload_entry.done():
+                    await asyncio.sleep(0)
+                assert not reload_entry.done()
+                assert account.runtime_data is old
+                with pytest.raises(HomeAssistantError) as exc:
+                    await hass.services.async_call(
+                        "button",
+                        "press",
+                        {"entity_id": "button.hall_dispense_treat"},
+                        blocking=True,
+                    )
+                assert exc.value.translation_key == "busy"
+                assert aioclient_mock.call_count == 1
+            finally:
+                release.set()
+                await first
+                assert await reload_entry
+        assert account.runtime_data is not old
+        launch.assert_awaited_once()
+        assert aioclient_mock.call_count == 3

@@ -29,6 +29,7 @@ class Account:
 
     api: PetcubeApi
     dispensers: list[Dispenser] = field(default_factory=list)
+    unloading: bool = False
     _renewal: Lock = field(default_factory=Lock)
 
     async def refresh(self, hass: HomeAssistant, entry: ConfigEntry) -> Session:

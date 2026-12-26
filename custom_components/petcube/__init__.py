@@ -47,4 +47,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: PetcubeEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: PetcubeEntry) -> bool:
     """Unload controls before replacing the entry runtime."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    account = entry.runtime_data
+    account.unloading = True
+    unloaded = False
+    try:
+        # Drain all accepted commands before a reload can create new locks.
+        for dispenser in account.dispensers:
+            async with dispenser.busy:
+                pass
+        unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+        return unloaded
+    finally:
+        account.unloading = unloaded

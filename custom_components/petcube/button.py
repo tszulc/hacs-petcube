@@ -28,15 +28,16 @@ class DispenseTreat(TreatEntity, ButtonEntity):
     def __init__(self, entry: PetcubeEntry, dispenser: Dispenser) -> None:
         super().__init__(dispenser, "dispense_treat")
         self._entry = entry
+        self._account = entry.runtime_data
 
     async def async_press(self) -> None:
         """Never retry a physical action, even if the result is unknown."""
         device = self.dispenser
-        if device.busy.locked():
+        account = self._account
+        if account.unloading or device.busy.locked():
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="busy")
         async with device.busy:
             strength = device.strength
-            account = self._entry.runtime_data
             try:
                 session = await account.refresh(self.hass, self._entry)
             except AuthenticationError as err:

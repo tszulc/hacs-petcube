@@ -44,7 +44,7 @@
   },
   "exceptions": {
     "busy": {
-      "message": "A treat request is already in progress for this camera."
+      "message": "A treat request is in progress or the integration is unloading."
     },
     "auth_failed": {
       "message": "Sign in to Petcube again. No treat request was sent."
