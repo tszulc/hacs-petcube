@@ -6,8 +6,30 @@ Bites 2 Lite. This project is unaffiliated with Petcube.
 **Development build.** Sign in with a Petcube email and password to discover
 cameras under **Settings → Devices & services → Petcube**. Each camera gets
 a Home Assistant device with its name and, when available, model and firmware.
-This milestone creates no entities. Treat dispensing, live video, event
-notifications and two-way audio are not implemented.
+Bites cameras also expose a **Dispense treat** button and a **Throwing
+strength** selector. Live video, event notifications and two-way audio
+are still under investigation.
+
+## Treat controls
+
+Controls appear for the Bites, Bites 2, Bites 2 Lite and Bites 3 model
+names, with or without the Petcube prefix. The model reported by the API
+determines eligibility. Other cameras remain visible in the device registry.
+
+1. Choose **Low**, **Medium** or **High** for the camera. Low is the default.
+   The selector remembers its last valid setting in Home Assistant. Changing
+   it never launches a treat or changes the Petcube app's settings.
+2. Press **Dispense treat** once to request a physical throw. The strength
+   is captured when you press. The integration renews the session first,
+   rejects overlapping presses for that dispenser and sends at most one
+   launch request per press.
+3. If confirmation fails, check the dispenser before pressing again. A
+   timeout can occur after the motor has already run. Avoid automatic
+   retries in automations.
+
+The controls have been tested with simulated responses only. For the first
+live test, supervise the dispenser, select Low, and verify a single press
+before enabling any automation.
 
 The integration uses an unofficial Petcube cloud API. One Bites 2 Lite
 was discovered successfully and appeared as `Petcube Bites 3` in Home

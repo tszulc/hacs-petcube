@@ -1,6 +1,6 @@
 """Discover the cameras associated with a Petcube account."""
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
@@ -8,24 +8,22 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import AuthenticationError, PetcubeApi, PetcubeError
 from .const import CONF_REFRESH_TOKEN, DOMAIN
+from .controls import Account, PetcubeEntry
+
+PLATFORMS = (Platform.SELECT, Platform.BUTTON)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: PetcubeEntry) -> bool:
     """Restore a session and discover cameras on setup and reload."""
     token = entry.data.get(CONF_REFRESH_TOKEN)
     if not entry.unique_id or not token:
         # Development builds created empty entries without an account.
         raise ConfigEntryAuthFailed("Sign in to Petcube to finish setup")
 
-    api = PetcubeApi(async_get_clientsession(hass))
+    account = Account(PetcubeApi(async_get_clientsession(hass)))
     try:
-        session = await api.refresh(entry.unique_id, token)
-        if session.refresh_token != token:
-            # Persist rotation even if the subsequent device request fails.
-            hass.config_entries.async_update_entry(
-                entry, data={CONF_REFRESH_TOKEN: session.refresh_token}
-            )
-        cameras = await api.discover(session)
+        session = await account.refresh(hass, entry)
+        cameras = await account.api.discover(session)
     except AuthenticationError as err:
         raise ConfigEntryAuthFailed("Petcube rejected the session") from err
     except PetcubeError as err:
@@ -41,9 +39,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             model=camera.model,
             sw_version=camera.firmware,
         )
+        account.add_camera(camera)
+    entry.runtime_data = account
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """The shared HTTP session is managed by Home Assistant."""
-    return True
+async def async_unload_entry(hass: HomeAssistant, entry: PetcubeEntry) -> bool:
+    """Unload controls before replacing the entry runtime."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

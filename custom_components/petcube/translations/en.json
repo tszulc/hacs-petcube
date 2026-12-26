@@ -24,5 +24,36 @@
       "no_devices": "No cameras were found. Check the account in the Petcube app before trying again.",
       "reauth_successful": "Petcube sign-in restored."
     }
+  },
+  "entity": {
+    "button": {
+      "dispense_treat": {
+        "name": "Dispense treat"
+      }
+    },
+    "select": {
+      "throwing_strength": {
+        "name": "Throwing strength",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "busy": {
+      "message": "A treat request is already in progress for this camera."
+    },
+    "auth_failed": {
+      "message": "Sign in to Petcube again. No treat request was sent."
+    },
+    "refresh_failed": {
+      "message": "Could not renew the Petcube session. No treat request was sent."
+    },
+    "launch_failed": {
+      "message": "Petcube did not confirm the request. Check the dispenser before trying again."
+    }
   }
 }
