@@ -8,7 +8,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.petcube.api import PetcubeApi
+from custom_components.petcube.api import PetcubeApi, Session
 from custom_components.petcube.const import DOMAIN
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -198,3 +198,60 @@ async def test_reload_drains_pending_throw(hass, account, aioclient_mock):
         assert account.runtime_data is not old
         launch.assert_awaited_once()
         assert aioclient_mock.call_count == 3
+
+
+async def test_concurrent_cameras_use_rotated_token(hass, account, aioclient_mock):
+    """Start a second press while the first renewal is still outstanding."""
+    runtime = account.runtime_data
+    first_started = asyncio.Event()
+    second_waiting = asyncio.Event()
+    release = asyncio.Event()
+    tokens = []
+    renew = runtime.refresh
+
+    async def observe_entry(*args):
+        if first_started.is_set():
+            second_waiting.set()
+        return await renew(*args)
+
+    async def rotate(account_id, token):
+        tokens.append(token)
+        if token == "saved":
+            first_started.set()
+            await release.wait()
+            return Session(account_id, "first-access", "rotated")
+        return Session(account_id, "second-access", "last")
+
+    aioclient_mock.post(f"{LAUNCH}/1", status=204)
+    aioclient_mock.post(f"{LAUNCH}/2", status=204)
+    with (
+        patch.object(runtime, "refresh", observe_entry),
+        patch.object(runtime.api, "refresh", rotate),
+    ):
+        async with asyncio.timeout(5):
+            kitchen = asyncio.create_task(press(hass))
+            await first_started.wait()
+            hall = asyncio.create_task(
+                hass.services.async_call(
+                    "button",
+                    "press",
+                    {"entity_id": "button.hall_dispense_treat"},
+                    blocking=True,
+                )
+            )
+            try:
+                await second_waiting.wait()
+                assert tokens == ["saved"]
+            finally:
+                release.set()
+                await asyncio.gather(kitchen, hall)
+
+    assert tokens == ["saved", "rotated"]
+    assert account.data["refresh_token"] == "last"
+    assert aioclient_mock.call_count == 2
+    assert {
+        str(call[1]): call[3]["Authorization"] for call in aioclient_mock.mock_calls
+    } == {
+        f"{LAUNCH}/1": "Bearer first-access",
+        f"{LAUNCH}/2": "Bearer second-access",
+    }
