@@ -101,13 +101,19 @@ class PetcubeApi:
     async def login(self, email: str, password: str) -> Session:
         """Exchange the password once. Never retain or retry it."""
         data = await self._request("login", body={"email": email, "password": password})
-        if not isinstance(data, dict) or not isinstance(data.get("user"), dict):
+        if not isinstance(data, dict):
             raise InvalidResponse
         access = _text(data.get("access_token"))
         refresh = _text(data.get("refresh_token"))
         if not access or not refresh:
             raise InvalidResponse
-        return Session(_identifier(data["user"].get("id")), access, refresh)
+        user = data.get("user")
+        if not isinstance(user, dict) or user.get("id") is None:
+            # The Android login response can contain only session tokens.
+            user = await self._request("user/profile", bearer=access)
+            if not isinstance(user, dict):
+                raise InvalidResponse
+        return Session(_identifier(user.get("id")), access, refresh)
 
     async def refresh(self, account_id: str, refresh_token: str) -> Session:
         """Renew without falling back to password sign-in."""

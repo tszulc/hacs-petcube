@@ -157,3 +157,18 @@ async def test_empty_development_entry_requests_login(hass, aioclient_mock):
     await hass.async_block_till_done()
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert aioclient_mock.call_count == 0
+
+
+async def test_profile_lookup_after_token_only_login(hass, aioclient_mock):
+    aioclient_mock.post(
+        f"{ROOT}/login",
+        json={"data": {"access_token": "access", "refresh_token": "refresh"}},
+    )
+    aioclient_mock.get(f"{ROOT}/user/profile", json={"data": {"id": 42}})
+    aioclient_mock.get(f"{ROOT}/users/42/petcubes", json=CAMERAS)
+    aioclient_mock.post(f"{ROOT}/token/refresh", json={"token": "fresh"})
+    result = await sign_in(hass)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert aioclient_mock.mock_calls[1][3]["Authorization"] == "Bearer access"
+    assert result["result"].unique_id == "42"
+    assert result["result"].state is ConfigEntryState.LOADED
