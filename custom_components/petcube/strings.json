@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Petcube",
+        "description": "This development build verifies installation only. It does not connect to your account or add camera controls. Continue to create a test entry?"
+      }
+    },
+    "abort": {
+      "already_configured": "Petcube is already configured."
+    }
+  }
+}

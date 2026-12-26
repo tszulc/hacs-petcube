@@ -1,0 +1,12 @@
+{
+  "domain": "petcube",
+  "name": "Petcube",
+  "codeowners": ["@tszulc"],
+  "config_flow": true,
+  "documentation": "https://github.com/tszulc/hacs-petcube",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/tszulc/hacs-petcube/issues",
+  "requirements": [],
+  "version": "0.1.0-dev.0"
+}
