@@ -196,3 +196,27 @@ async def test_profile_lookup_after_token_only_login(hass, aioclient_mock):
     assert aioclient_mock.mock_calls[1][3]["Authorization"] == "Bearer access"
     assert result["result"].unique_id == "42"
     assert result["result"].state is ConfigEntryState.LOADED
+
+
+async def test_retry_after_profile_access_denied(hass, aioclient_mock):
+    """A rejected profile request must not leave an entry or block a retry."""
+    aioclient_mock.post(
+        f"{ROOT}/login",
+        json={"data": {"access_token": "first", "refresh_token": "unused"}},
+    )
+    aioclient_mock.get(f"{ROOT}/user/profile", status=403)
+    rejected = await sign_in(hass)
+    assert rejected["type"] is FlowResultType.FORM
+    assert rejected["errors"] == {"base": "session_rejected"}
+    assert not hass.config_entries.async_entries(DOMAIN)
+    assert aioclient_mock.call_count == 2
+
+    aioclient_mock.clear_requests()
+    mock_account(aioclient_mock)
+    result = await hass.config_entries.flow.async_configure(
+        rejected["flow_id"], CREDENTIALS
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].state is ConfigEntryState.LOADED
+    assert result["result"].data == {"refresh_token": "rotated"}
