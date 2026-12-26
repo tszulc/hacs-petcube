@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Petcube community integration</title>
+  <defs>
+    <linearGradient id="case" x2="0" y2="1">
+      <stop stop-color="#31d5c7"/>
+      <stop offset="1" stop-color="#008a9b"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#case)"/>
+  <rect x="11" y="11" width="234" height="226" rx="49" fill="#10253d"/>
+  <circle cx="128" cy="124" r="83" fill="#173a56" stroke="#64e3d6" stroke-width="9"/>
+  <circle cx="211" cy="42" r="9" fill="#ffbe64"/>
+  <g fill="#fff">
+    <ellipse cx="83" cy="118" rx="12" ry="17" transform="rotate(-24 83 118)"/>
+    <ellipse cx="110" cy="95" rx="13" ry="18" transform="rotate(-10 110 95)"/>
+    <ellipse cx="146" cy="95" rx="13" ry="18" transform="rotate(10 146 95)"/>
+    <ellipse cx="173" cy="118" rx="12" ry="17" transform="rotate(24 173 118)"/>
+    <path d="M128 119C113 119 89 145 89 159C89 171 100 177 112 172Q128 165 144 172C156 177 167 171 167 159C167 145 143 119 128 119Z"/>
+  </g>
+</svg>

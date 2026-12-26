@@ -13,7 +13,14 @@ The integration uses an unofficial Petcube cloud API. The sign-in and
 discovery paths have been tested with simulated responses. They have not yet
 been verified with a real Bites 2 Lite. Petcube Care is not used by this code.
 
-## Try it in a development instance
+## Install with HACS
+
+Add `https://github.com/tszulc/hacs-petcube` to HACS as a custom repository
+of type **Integration**. Download Petcube, restart Home Assistant, then
+follow the sign-in instructions below. The integration bundles its own
+community icon for Home Assistant 2026.3 and later.
+
+## Manual installation and sign-in
 
 1. Copy `custom_components/petcube` into the instance's
    `config/custom_components/` directory. Avoid overwriting another integration
@@ -36,10 +43,6 @@ Assistant storage and backups as sensitive. The password, email address and
 short-lived access token are not saved in the entry. Never share tokens or
 credentials in issues.
 
-The repository follows the HACS custom integration layout. Once published,
-add its GitHub URL to HACS as a custom repository of type **Integration**.
-The manifest currently assumes `tszulc/hacs-petcube`.
-
 ## Local checks
 
 Use Python 3.14 and [uv](https://docs.astral.sh/uv/).
@@ -56,7 +59,7 @@ uv pip install --group dev
 CI requires 100% statement and branch coverage of the integration.
 Tests run in a disposable Home Assistant instance. No camera or Petcube
 account is required. GitHub Actions also runs hassfest and HACS validation.
-The HACS brands check is skipped until artwork is available.
+The HACS action runs all integration checks, including the local brand icon.
 
 Keep account credentials, tokens, camera identifiers, network captures and
 APK files out of the repository. Avoid automatic retries of physical commands
@@ -85,6 +88,21 @@ commit subject to preserve its type, for example `fix: handle expired sessions`.
 3. Merge the release PR with its generated title and labels intact. The next
    run tags the merge on `main` (for example `v0.1.0`) and publishes a GitHub
    release with the changelog notes. No manual tag is needed.
+
+## Before applying for HACS default inclusion
+
+Keep custom installation available while testing real cameras. Verify sign-in,
+discovery and reload on a real account before advertising device support.
+
+1. Verify the repository description, topics, issue tracker and recognized
+   open-source license. Check that the integration domain does not conflict
+   with Home Assistant Core.
+2. Confirm that **Validate** passes on the release candidate, including
+   Hassfest and HACS without ignored checks. Save the workflow links.
+3. Publish a GitHub release after the checks pass. Record its URL.
+4. Follow the [HACS inclusion guide](https://www.hacs.xyz/docs/publish/include/)
+   and [submission checklist](https://github.com/hacs/default/blob/master/.github/PULL_REQUEST_TEMPLATE.md)
+   when proposing the repository for the default list.
 
 ## Acknowledgments
 
