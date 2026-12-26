@@ -1,0 +1,89 @@
+"""Exercise Petcube's read-only protocol with synthetic HTTP responses."""
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from custom_components.petcube.api import (
+    AuthenticationError,
+    Camera,
+    InvalidResponse,
+    PetcubeApi,
+    PetcubeError,
+    Session,
+)
+
+ROOT = "https://api.petcube.com/api/v1"
+
+
+@pytest.fixture
+async def api(hass: HomeAssistant, aioclient_mock) -> PetcubeApi:
+    return PetcubeApi(async_get_clientsession(hass))
+
+
+async def test_login_and_renewal(api, aioclient_mock):
+    aioclient_mock.post(
+        f"{ROOT}/login",
+        json={
+            "data": {
+                "access_token": "short",
+                "refresh_token": "long",
+                "user": {"id": 42},
+            }
+        },
+    )
+    session = await api.login("test@example.org", "secret")
+    assert session == Session("42", "short", "long")
+    assert "short" not in repr(session) and "long" not in repr(session)
+    assert aioclient_mock.mock_calls[0][3]["X-App-AVer"] == "8.10.0"
+    aioclient_mock.post(
+        f"{ROOT}/token/refresh",
+        json={"data": {"token": "new", "refresh_token": "rotated"}},
+    )
+    assert await api.refresh("42", "long") == Session("42", "new", "rotated")
+    assert aioclient_mock.mock_calls[-1][3]["Authorization"] == "Bearer long"
+
+
+@pytest.mark.parametrize("status", [404, 200])
+async def test_list_fallback(api, aioclient_mock, status):
+    aioclient_mock.get(f"{ROOT}/users/42/petcubes", status=status, json={"data": []})
+    aioclient_mock.get(
+        f"{ROOT}/petcubes",
+        json=[{"id": 7}, {"id": "7", "name": "Kitchen"}, {"id": "8"}],
+    )
+    cameras = await api.discover(Session("42", "short", "long"))
+    assert cameras == [
+        Camera("7", "Kitchen", None, None),
+        Camera("8", "Petcube 8", None, None),
+    ]
+    assert aioclient_mock.mock_calls[-1][3]["Authorization"] == "Bearer short"
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (401, AuthenticationError),
+        (403, AuthenticationError),
+        (429, PetcubeError),
+        (503, PetcubeError),
+        (302, PetcubeError),
+        (200, InvalidResponse),
+    ],
+)
+async def test_no_retry_or_sensitive_error(api, aioclient_mock, status, error):
+    aioclient_mock.get(
+        f"{ROOT}/users/42/petcubes", status=status, text="private response"
+    )
+    with pytest.raises(error) as raised:
+        await api.discover(Session("42", "short", "long"))
+    assert type(raised.value) is error
+    assert "private response" not in str(raised.value)
+    assert aioclient_mock.call_count == 1
+
+
+async def test_legacy_login_response_is_not_usable(api, aioclient_mock):
+    aioclient_mock.post(
+        f"{ROOT}/login", json={"data": {"user": {"id": 42}, "token": "legacy"}}
+    )
+    with pytest.raises(InvalidResponse):
+        await api.login("test@example.org", "secret")
