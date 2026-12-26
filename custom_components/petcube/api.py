@@ -1,4 +1,4 @@
-"""Small asynchronous client for Petcube account and device discovery."""
+"""Small asynchronous client for Petcube accounts and cameras."""
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,6 +13,9 @@ _HEADERS = {
     "X-App-AVer": "8.10.0",
     "User-Agent": "Petcube/8.10.0 Android",
 }
+
+
+STRENGTHS = {"low": 33, "medium": 66, "high": 99}
 
 
 class PetcubeError(Exception):
@@ -75,7 +78,12 @@ class PetcubeApi:
         self._http = http
 
     async def _request(
-        self, path: str, *, bearer: str | None = None, body: dict | None = None
+        self,
+        path: str,
+        *,
+        bearer: str | None = None,
+        body: dict | None = None,
+        command: bool = False,
     ) -> Any:
         headers = _HEADERS.copy()
         if bearer:
@@ -92,18 +100,23 @@ class PetcubeApi:
                 if path == "login" and response.status in (400, 401, 403):
                     raise LoginRejected(response.status)
                 if response.status in (401, 403) or (
-                    response.status == 400 and body is not None
+                    response.status == 400 and path == "token/refresh"
                 ):
                     raise AuthenticationError
                 if response.status == 404:
                     raise _NotFound
                 if not 200 <= response.status < 300:
                     raise PetcubeError
+                # A launch may succeed with an empty body.
+                if command and not await response.read():
+                    return None
                 payload = await response.json(content_type=None)
         except ClientError, TimeoutError:
             raise PetcubeError from None
         except ValueError:
             raise InvalidResponse from None
+        if command and isinstance(payload, dict) and payload.get("success") is False:
+            raise PetcubeError
         if isinstance(payload, dict):
             return payload.get("data", payload)
         return payload
@@ -140,6 +153,21 @@ class PetcubeApi:
         return Session(
             account_id, access, _text(data.get("refresh_token")) or refresh_token
         )
+
+    async def dispense(self, session: Session, camera_id: str, strength: str) -> None:
+        """Send one launch request. An ambiguous failure must never be replayed."""
+        if strength not in STRENGTHS:
+            raise ValueError("Unknown throwing strength")
+        result = await self._request(
+            f"deviceActivity/treats/launch/{quote(camera_id, safe='')}",
+            bearer=session.access_token,
+            body={"strength": STRENGTHS[strength]},
+            command=True,
+        )
+        if result is False or (
+            isinstance(result, dict) and result.get("success") is False
+        ):
+            raise PetcubeError
 
     async def discover(self, session: Session) -> list[Camera]:
         """Read account cameras, falling back to the general list when needed."""
