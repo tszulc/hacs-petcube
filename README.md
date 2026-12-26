@@ -60,6 +60,30 @@ Keep account credentials, tokens, camera identifiers, network captures and
 APK files out of the repository. Avoid automatic retries of physical commands
 such as treat dispensing after ambiguous timeouts.
 
+## Releases
+
+[Release Please](https://github.com/googleapis/release-please-action) runs
+on pushes to `main` and can be dispatched manually on that branch. In the
+GitHub repository's **Settings → Actions → General → Workflow permissions**,
+enable **Allow GitHub Actions to create and approve pull requests**. The
+workflow uses the built-in token and does not approve or merge its own PRs.
+
+Keep [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+on `main`. If squash-merging a PR with a bracketed title, edit the squash
+commit subject to preserve its type, for example `fix: handle expired sessions`.
+
+1. The first release PR proposes `0.1.0` from the existing history. Subsequent
+   fixes bump the patch version and features bump the minor version. Mark
+   breaking changes with `!` or a `BREAKING CHANGE:` footer. Before 1.0, they
+   bump the minor version.
+2. Review the generated [changelog](CHANGELOG.md), `version.txt`, the version
+   in `custom_components/petcube/manifest.json`, and the release manifest
+   together. If GitHub does not start **Validate** automatically for the bot's
+   PR, dispatch **Validate** on the release branch before merging.
+3. Merge the release PR with its generated title and labels intact. The next
+   run tags the merge on `main` (for example `v0.1.0`) and publishes a GitHub
+   release with the changelog notes. No manual tag is needed.
+
 ## Acknowledgments
 
 [lyntoo/petcube-ha](https://github.com/lyntoo/petcube-ha) provided useful
