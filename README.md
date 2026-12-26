@@ -43,6 +43,22 @@ Assistant storage and backups as sensitive. The password, email address and
 short-lived access token are not saved in the entry. Never share tokens or
 credentials in issues.
 
+## Troubleshooting sign-in
+
+If you use **Sign in with Google**, confirm the account email in the
+Petcube app. The integration accepts a Petcube password only. Never enter
+your Google password in Home Assistant. A successful Google sign-in does
+not confirm that the account has a separate Petcube password.
+
+If you need a Petcube password, try **Forgot password?** in the Petcube app
+for that same address. If the app does not offer recovery for your account,
+contact Petcube support before creating another account. Verify that email
+and password sign-in opens the account that owns your cameras.
+
+If that works in the app but setup still fails, report the step and status
+shown by Home Assistant. Do not post account identifiers, credentials,
+tokens or raw API responses.
+
 ## Local checks
 
 Use Python 3.14 and [uv](https://docs.astral.sh/uv/).
