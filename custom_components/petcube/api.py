@@ -207,7 +207,6 @@ class PetcubeApi:
                 _text(item.get("name")) or f"Petcube {key}",
                 _text(item.get("device_type")),
                 _text(item.get("soft_ver")),
-                _boolean(item.get("online")),
             )
         return list(cameras.values())
 
@@ -223,7 +222,7 @@ class PetcubeApi:
             camera.name,
             camera.model,
             _text(data.get("soft_ver")) or camera.firmware,
-            _boolean(data.get("online", camera.online)),
+            _boolean(data.get("online")),
         )
 
     async def settings(self, session: Session, camera_id: str) -> dict[str, bool]:

@@ -89,3 +89,17 @@ async def test_rejected_setting(api, aioclient_mock):
     aioclient_mock.patch(URL + "/settings", json={"data": {"success": False}})
     with pytest.raises(PetcubeError):
         await api.set_audio(SESSION, "7", "hear_pet", True)
+
+
+async def test_recovery_cannot_reuse_discovery_status(api, aioclient_mock):
+    url = "https://api.petcube.com/api/v1/users/42/petcubes"
+    aioclient_mock.get(url, json=[{"id": 7, "online": True}])
+    [discovered] = await api.discover(SESSION)
+    aioclient_mock.get(URL, status=503)
+    with pytest.raises(PetcubeError):
+        await api.details(SESSION, discovered)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, json={"soft_ver": "2.0"})
+    recovered = await api.details(SESSION, discovered)
+    assert recovered.online is None
+    assert recovered.firmware == "2.0"
