@@ -1,0 +1,137 @@
+"""Exercise camera reads and writes through Home Assistant."""
+
+import pytest
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.petcube.const import DOMAIN
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+ROOT = "https://api.petcube.com/api/v1"
+DETAILS = ROOT + "/petcubes/7"
+SETTINGS = DETAILS + "/settings"
+REFRESH = ROOT + "/token/refresh"
+ONLINE = "binary_sensor.kitchen_online"
+FIRMWARE = "sensor.kitchen_firmware"
+PTT = "switch.kitchen_push_to_talk"
+
+
+@pytest.fixture
+async def camera(hass, aioclient_mock):
+    for domain in ("sensor", "binary_sensor", "switch"):
+        assert await async_setup_component(hass, domain, {})
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="42", data={"refresh_token": "saved"}
+    )
+    entry.add_to_hass(hass)
+    aioclient_mock.post(REFRESH, json={"token": "fresh"})
+    aioclient_mock.get(
+        ROOT + "/users/42/petcubes",
+        json=[{"id": 7, "name": "Kitchen", "soft_ver": "1.0"}],
+    )
+    aioclient_mock.get(DETAILS, json={"online": False, "soft_ver": "1.1"})
+    aioclient_mock.get(SETTINGS, json={"ptt": False, "audio:let-me-hear-my-pet": True})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert aioclient_mock.call_count == 4
+    aioclient_mock.clear_requests()
+    return entry.runtime_data.cameras[0]
+
+
+async def test_poll(hass, camera, aioclient_mock):
+    assert hass.states.get(ONLINE).state == "off"
+    assert hass.states.get(FIRMWARE).state == "1.1"
+    assert hass.states.get(PTT).state == "off"
+    assert hass.states.get("switch.kitchen_hear_my_pet").state == "on"
+    assert hass.states.get("switch.kitchen_let_my_pet_hear_me") is None
+    aioclient_mock.get(DETAILS, json={"online": True, "soft_ver": "1.2"})
+    aioclient_mock.get(SETTINGS, json={"audio:let-my-pet-hear-me": False})
+    await camera.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(ONLINE).state == "on"
+    assert hass.states.get(FIRMWARE).state == "1.2"
+    [device] = dr.async_entries_for_config_entry(
+        dr.async_get(hass), camera.entry.entry_id
+    )
+    assert device.sw_version == "1.2"
+    assert hass.states.get(PTT).state == "unavailable"
+    assert hass.states.get("switch.kitchen_let_my_pet_hear_me").state == "off"
+    with pytest.raises(HomeAssistantError):
+        await camera.async_set_audio("push_to_talk", True)
+    assert aioclient_mock.call_count == 2
+
+
+async def test_partial_failure(hass, camera, aioclient_mock):
+    aioclient_mock.get(DETAILS, json={})
+    aioclient_mock.get(SETTINGS, status=403)
+    await camera.async_refresh()
+    assert hass.states.get(ONLINE).state == "unknown"
+    assert hass.states.get(FIRMWARE).state == "1.1"
+    assert hass.states.get(PTT).state == "unavailable"
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(DETAILS, status=503)
+    aioclient_mock.get(SETTINGS, json={"ptt": True})
+    await camera.async_refresh()
+    assert hass.states.get(ONLINE).state == "unavailable"
+    assert hass.states.get(FIRMWARE).state == "unavailable"
+    assert hass.states.get(PTT).state == "on"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_switch_service(hass, camera, aioclient_mock, enabled):
+    aioclient_mock.patch(SETTINGS, status=204)
+    aioclient_mock.get(SETTINGS, json={"ptt": enabled})
+    service = "turn_on" if enabled else "turn_off"
+    await hass.services.async_call("switch", service, {"entity_id": PTT}, blocking=True)
+    assert hass.states.get(PTT).state == ("on" if enabled else "off")
+    assert aioclient_mock.mock_calls[0][2] == {"ptt": enabled}
+    assert aioclient_mock.call_count == 2
+
+
+@pytest.mark.parametrize("failed", [True, False])
+async def test_unconfirmed_change(hass, camera, aioclient_mock, failed):
+    aioclient_mock.patch(SETTINGS, status=503 if failed else 204)
+    aioclient_mock.get(SETTINGS, json={"ptt": False})
+    with pytest.raises(HomeAssistantError) as exc:
+        await camera.async_set_audio("push_to_talk", True)
+    assert exc.value.translation_key == "setting_failed"
+    assert hass.states.get(PTT).state == ("unavailable" if failed else "off")
+
+
+@pytest.mark.parametrize("code", [200, 401, 503])
+async def test_expired_session(hass, camera, aioclient_mock, code):
+    aioclient_mock.get(DETAILS, status=401)
+    aioclient_mock.post(REFRESH, status=code, json={"token": "second"})
+    await camera.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(ONLINE).state == "unavailable"
+    assert aioclient_mock.call_count == (3 if code == 200 else 2)
+    assert bool(hass.config_entries.flow.async_progress_by_handler(DOMAIN)) == (
+        code == 401
+    )
+
+
+async def test_another_refresh_wins(hass, camera, aioclient_mock):
+    account = camera.account
+    stale = account.session
+    aioclient_mock.post(REFRESH, json={"token": "updated"})
+    await account.refresh(hass, camera.entry)
+    assert (
+        await account.refresh(hass, camera.entry, expired=stale)
+    ).access_token == "updated"
+    assert aioclient_mock.call_count == 1
+
+
+async def test_write_unauthorized_never_replays(hass, camera, aioclient_mock):
+    aioclient_mock.patch(SETTINGS, status=401)
+    with pytest.raises(HomeAssistantError):
+        await camera.async_set_audio("push_to_talk", True)
+    assert aioclient_mock.call_count == 1
+    assert hass.states.get(PTT).state == "unavailable"
+    aioclient_mock.get(DETAILS, json={"online": True})
+    aioclient_mock.get(SETTINGS, json={"ptt": False})
+    await camera.async_refresh()
+    assert hass.states.get(PTT).state == "off"
+    assert [c[0] for c in aioclient_mock.mock_calls] == ["PATCH", "GET", "GET"]

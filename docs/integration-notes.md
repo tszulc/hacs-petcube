@@ -34,7 +34,7 @@ informed the request format. Treat it as an observed interface.
    at `POST token/refresh` and repeat discovery. Persist a rotated refresh
    token before fetching devices. Never automatically retry a password.
 5. Register devices by stable camera ID. Discovery runs at setup and reload.
-   There is no background polling or live media process. A missing camera
+   Camera details and audio preferences poll independently of discovery. A missing camera
    on a later reload does not automatically delete its registry entry.
 
 Google sign-in uses a separate Android flow. A saved password or a successful
@@ -90,3 +90,18 @@ For future work, verify the media destination separately from signaling,
 look for a supported stream export, and demonstrate independent playback
 before choosing a bridge. Prefer forwarding compatible H.264 without
 transcoding on resource-constrained HA hosts. Two-way audio is separate.
+
+
+## Camera diagnostics and preferences
+
+The Android 8.10.0 PrivateApi declares GET petcubes/{id} and GET and PATCH
+petcubes/{id}/settings. CubeSettings and the partial update models use
+`audio:let-me-hear-my-pet`, `audio:let-my-pet-hear-me` and `ptt`. A switch
+writes one boolean key. Avoid serializing the complete settings object,
+which also contains sharing and access options.
+
+The community integration reads `online`; this field is unconfirmed on
+the Lite. Preserve unknown if omitted. The installed firmware field is
+`soft_ver`. Neither successful cloud access nor a recent firmware reading
+proves a camera is online. No firmware or night-vision commands are sent.
+Before extending settings, verify each model's allowed values and readback.

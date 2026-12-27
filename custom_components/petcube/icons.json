@@ -9,6 +9,22 @@
       "throwing_strength": {
         "default": "mdi:speedometer"
       }
+    },
+    "sensor": {
+      "firmware": {
+        "default": "mdi:chip"
+      }
+    },
+    "switch": {
+      "hear_pet": {
+        "default": "mdi:volume-high"
+      },
+      "pet_hears_me": {
+        "default": "mdi:microphone"
+      },
+      "push_to_talk": {
+        "default": "mdi:walkie-talkie"
+      }
     }
   }
 }

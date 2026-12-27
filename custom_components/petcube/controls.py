@@ -1,7 +1,10 @@
 """Per-account session management and per-camera treat settings."""
 
+from __future__ import annotations
+
 from asyncio import Lock
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -10,6 +13,9 @@ from homeassistant.helpers.entity import Entity
 
 from .api import Camera, PetcubeApi, Session
 from .const import CONF_REFRESH_TOKEN, DOMAIN
+
+if TYPE_CHECKING:
+    from .coordinator import CameraCoordinator
 
 _BITES_MODELS = {"bites", "bites 2", "bites 2 lite", "bites 3"}
 
@@ -28,13 +34,19 @@ class Account:
     """Share token rotation across all cameras on an account."""
 
     api: PetcubeApi
+    session: Session = field(init=False, repr=False)
+    cameras: list[CameraCoordinator] = field(default_factory=list)
     dispensers: list[Dispenser] = field(default_factory=list)
     unloading: bool = False
     _renewal: Lock = field(default_factory=Lock)
 
-    async def refresh(self, hass: HomeAssistant, entry: ConfigEntry) -> Session:
+    async def refresh(
+        self, hass: HomeAssistant, entry: ConfigEntry, *, expired: Session | None = None
+    ) -> Session:
         """Refresh before a physical command so it never needs to be replayed."""
         async with self._renewal:
+            if expired is not None and expired is not self.session:
+                return self.session
             token = entry.data[CONF_REFRESH_TOKEN]
             session = await self.api.refresh(entry.unique_id, token)
             if session.refresh_token != token:
@@ -42,6 +54,7 @@ class Account:
                     entry,
                     data={**entry.data, CONF_REFRESH_TOKEN: session.refresh_token},
                 )
+            self.session = session
             return session
 
     def add_camera(self, camera: Camera) -> None:

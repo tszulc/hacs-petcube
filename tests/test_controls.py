@@ -11,7 +11,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.petcube.api import PetcubeApi, Session
 from custom_components.petcube.const import DOMAIN
 
-pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations", "stub_camera_reads")
 ROOT = "https://api.petcube.com/api/v1"
 REFRESH = f"{ROOT}/token/refresh"
 LAUNCH = f"{ROOT}/deviceActivity/treats/launch"
