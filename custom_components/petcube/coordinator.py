@@ -5,7 +5,7 @@ from asyncio import Lock
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import (
@@ -81,6 +81,12 @@ class CameraCoordinator(DataUpdateCoordinator[Snapshot]):
                 except AuthenticationError:
                     return Snapshot(None, {})
 
+    @callback
+    def _publish_settings(self, settings: dict[str, bool]) -> None:
+        """Keep the original poll deadline because details have not been refreshed."""
+        self.data = Snapshot(self.data.camera, settings)
+        self.async_update_listeners()
+
     async def async_set_audio(self, key: str, enabled: bool) -> None:
         """Never replay a write or publish an optimistic setting."""
         async with self.lock:
@@ -96,11 +102,11 @@ class CameraCoordinator(DataUpdateCoordinator[Snapshot]):
                     self.account.session, self.camera.id
                 )
             except PetcubeError as err:
-                self.async_set_updated_data(Snapshot(self.data.camera, {}))
+                self._publish_settings({})
                 raise HomeAssistantError(
                     translation_domain=DOMAIN, translation_key="setting_failed"
                 ) from err
-            self.async_set_updated_data(Snapshot(self.data.camera, settings))
+            self._publish_settings(settings)
             if settings.get(key) is not enabled:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN, translation_key="setting_failed"

@@ -1,10 +1,15 @@
 """Exercise camera reads and writes through Home Assistant."""
 
+from datetime import timedelta
+
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.petcube.const import DOMAIN
 
@@ -135,3 +140,31 @@ async def test_write_unauthorized_never_replays(hass, camera, aioclient_mock):
     await camera.async_refresh()
     assert hass.states.get(PTT).state == "off"
     assert [c[0] for c in aioclient_mock.mock_calls] == ["PATCH", "GET", "GET"]
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+async def test_audio_write_preserves_poll_deadline(
+    hass, freezer, camera, aioclient_mock, confirmed
+):
+    """Even frequent changes must not defer the original two-minute detail poll."""
+    freezer.tick(timedelta(seconds=90))
+    aioclient_mock.patch(SETTINGS, status=204)
+    aioclient_mock.get(SETTINGS, json={"ptt": True}, status=200 if confirmed else 503)
+    if confirmed:
+        await camera.async_set_audio("push_to_talk", True)
+    else:
+        with pytest.raises(HomeAssistantError) as err:
+            await camera.async_set_audio("push_to_talk", True)
+        assert err.value.translation_key == "setting_failed"
+        assert hass.states.get(PTT).state == "unavailable"
+        assert hass.states.get("switch.kitchen_hear_my_pet").state == "unavailable"
+    assert [call[0] for call in aioclient_mock.mock_calls] == ["PATCH", "GET"]
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(DETAILS, json={"online": True})
+    aioclient_mock.get(SETTINGS, json={"ptt": True})
+    freezer.tick(timedelta(seconds=35))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(ONLINE).state == "on"
+    assert hass.states.get(PTT).state == "on"
+    assert aioclient_mock.call_count == 2
