@@ -168,6 +168,7 @@ async def test_invalid_strength_never_posts(api, aioclient_mock):
         {"status": 401},
         {"status": 503},
         {"exc": TimeoutError()},
+        {"json": {"data": False}},
         {"json": {"data": {"success": False}}},
     ],
 )

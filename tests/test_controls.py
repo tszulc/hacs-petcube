@@ -4,12 +4,14 @@ import asyncio
 from unittest.mock import patch
 
 import pytest
+from homeassistant.core import State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.petcube.api import PetcubeApi, Session
 from custom_components.petcube.const import DOMAIN
+from custom_components.petcube.select import ThrowingStrength
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 ROOT = "https://api.petcube.com/api/v1"
@@ -36,6 +38,7 @@ async def account(hass, aioclient_mock):
                 {"id": 2, "name": "Hall", "device_type": "Bites 2 Lite"},
                 {"id": 3, "name": "Bites", "device_type": "Petcube Play"},
                 {"id": 4, "name": "Unknown"},
+                {"id": 5, "name": "Office", "device_type": "Petcube Bites Mini"},
             ]
         },
     )
@@ -125,6 +128,33 @@ async def test_timeout_is_never_replayed(hass, account, aioclient_mock):
     assert exc.value.translation_key == "launch_failed"
     assert aioclient_mock.call_count == 2
     assert aioclient_mock.mock_calls[-1][2] == {"strength": 33}
+
+
+async def test_invalid_restored_strength_defaults_to_low(hass, account, aioclient_mock):
+    aioclient_mock.post(REFRESH, json={"token": "fresh"})
+    aioclient_mock.get(
+        f"{ROOT}/users/42/petcubes",
+        json=[{"id": 1, "name": "Kitchen", "device_type": "Bites 2"}],
+    )
+    with patch.object(
+        ThrowingStrength, "async_get_last_state", return_value=State(SELECT, "obsolete")
+    ):
+        assert await hass.config_entries.async_reload(account.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get(SELECT).state == "low"
+
+
+async def test_failed_unload_allows_another_press(hass, account, aioclient_mock):
+    with patch.object(
+        hass.config_entries, "async_unload_platforms", return_value=False
+    ):
+        assert not await hass.config_entries.async_unload(account.entry_id)
+
+    aioclient_mock.post(REFRESH, json={"token": "fresh"})
+    aioclient_mock.post(f"{LAUNCH}/1", status=204)
+    await press(hass)
+    assert aioclient_mock.call_count == 2
+    assert str(aioclient_mock.mock_calls[-1][1]) == f"{LAUNCH}/1"
 
 
 async def test_overlapping_press_is_rejected(hass, account, aioclient_mock):
