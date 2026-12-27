@@ -130,11 +130,15 @@ class PetcubeApi:
             raise PetcubeError from None
         except ValueError:
             raise InvalidResponse from None
-        if command and isinstance(payload, dict) and payload.get("success") is False:
-            raise PetcubeError
-        if isinstance(payload, dict):
-            return payload.get("data", payload)
-        return payload
+        result = payload.get("data", payload) if isinstance(payload, dict) else payload
+        if command:
+            for response_part in (payload, result):
+                if response_part is False or (
+                    isinstance(response_part, dict)
+                    and response_part.get("success") is False
+                ):
+                    raise PetcubeError
+        return result
 
     async def login(self, email: str, password: str) -> Session:
         """Exchange the password once. Never retain or retry it."""
@@ -173,16 +177,12 @@ class PetcubeApi:
         """Send one launch request. An ambiguous failure must never be replayed."""
         if strength not in STRENGTHS:
             raise ValueError("Unknown throwing strength")
-        result = await self._request(
+        await self._request(
             f"deviceActivity/treats/launch/{quote(camera_id, safe='')}",
             bearer=session.access_token,
             body={"strength": STRENGTHS[strength]},
             command=True,
         )
-        if result is False or (
-            isinstance(result, dict) and result.get("success") is False
-        ):
-            raise PetcubeError
 
     async def discover(self, session: Session) -> list[Camera]:
         """Read account cameras, falling back to the general list when needed."""
@@ -243,14 +243,10 @@ class PetcubeApi:
         self, session: Session, camera_id: str, key: str, enabled: bool
     ) -> None:
         """Patch only the explicitly selected field. Callers read it back."""
-        result = await self._request(
+        await self._request(
             f"petcubes/{quote(camera_id, safe='')}/settings",
             method="PATCH",
             bearer=session.access_token,
             body={AUDIO_SETTINGS[key]: enabled},
             command=True,
         )
-        if result is False or (
-            isinstance(result, dict) and result.get("success") is False
-        ):
-            raise PetcubeError

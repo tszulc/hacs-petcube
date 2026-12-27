@@ -85,8 +85,17 @@ async def test_patch_single_field(api, aioclient_mock, setting, field):
     assert headers["Authorization"] == "Bearer access"
 
 
-async def test_rejected_setting(api, aioclient_mock):
-    aioclient_mock.patch(URL + "/settings", json={"data": {"success": False}})
+@pytest.mark.parametrize(
+    "payload",
+    [
+        False,
+        {"data": False},
+        {"success": False, "data": {}},
+        {"data": {"success": False}},
+    ],
+)
+async def test_rejected_setting(api, aioclient_mock, payload):
+    aioclient_mock.patch(URL + "/settings", json=payload)
     with pytest.raises(PetcubeError):
         await api.set_audio(SESSION, "7", "hear_pet", True)
 
