@@ -303,3 +303,23 @@ async def test_settings_can_renew_independently(
         "on" if details_status == 200 else "unavailable"
     )
     assert hass.states.get(PTT).state == "on"
+
+
+@pytest.mark.parametrize("renewal_status", [503, 200])
+async def test_failed_settings_recovery_preserves_fresh_details(
+    hass, camera, aioclient_mock, renewal_status
+):
+    """Neither a transient renewal outage nor another 401 erases fresh details."""
+    aioclient_mock.get(DETAILS, json={"online": True, "soft_ver": "2.0"})
+    aioclient_mock.get(SETTINGS, status=401)
+    aioclient_mock.post(REFRESH, status=renewal_status, json={"token": "second"})
+    await camera.async_refresh()
+    assert hass.states.get(ONLINE).state == "on"
+    assert hass.states.get(FIRMWARE).state == "2.0"
+    assert hass.states.get(PTT).state == "unavailable"
+    assert hass.states.get("switch.kitchen_hear_my_pet").state == "unavailable"
+    expected = [DETAILS, SETTINGS, REFRESH]
+    if renewal_status == 200:
+        expected.append(SETTINGS)
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == expected
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
