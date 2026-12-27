@@ -31,13 +31,13 @@ class PetcubeError(Exception):
 class AuthenticationError(PetcubeError):
     """Credentials or the current session were rejected."""
 
-
-class LoginRejected(AuthenticationError):
-    """Only a refusal from the password endpoint carries this status."""
-
     def __init__(self, status: int) -> None:
         super().__init__(status)
         self.status = status
+
+
+class LoginRejected(AuthenticationError):
+    """The password endpoint rejected the request."""
 
 
 class InvalidResponse(PetcubeError):
@@ -117,7 +117,7 @@ class PetcubeApi:
                 if response.status in (401, 403) or (
                     response.status == 400 and path == "token/refresh"
                 ):
-                    raise AuthenticationError
+                    raise AuthenticationError(response.status)
                 if response.status == 404:
                     raise _NotFound
                 if not 200 <= response.status < 300:

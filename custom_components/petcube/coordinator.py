@@ -45,42 +45,47 @@ class CameraCoordinator(DataUpdateCoordinator[Snapshot]):
         self.lock = Lock()
         self.data = Snapshot(None, {})
 
-    async def _read(self) -> Snapshot:
-        account = self.account
-        try:
-            details = await account.api.details(account.session, self.camera)
-            # Carry the latest firmware forward, never a stale connectivity flag.
-            self.camera = replace(self.camera, firmware=details.firmware, online=None)
-        except AuthenticationError:
-            raise
-        except PetcubeError:
-            details = None
-        try:
-            settings = await account.api.settings(account.session, self.camera.id)
-        except PetcubeError:
-            # Shared cameras can deny settings while details remain readable.
-            settings = {}
-        return Snapshot(details, settings)
-
     async def _async_update_data(self) -> Snapshot:
-        """On expiry renew once and replay only reads."""
+        """Renew once per cycle, retrying only the read that expired."""
         async with self.lock:
             if self.account.unloading:
                 return self.data
-            session = self.account.session
-            try:
-                return await self._read()
-            except AuthenticationError:
+            account = self.account
+            renewed = False
+
+            async def read(request, argument):
+                nonlocal renewed
+                session = account.session
                 try:
-                    await self.account.refresh(self.hass, self.entry, expired=session)
+                    return await request(session, argument)
+                except AuthenticationError as err:
+                    if err.status != 401:
+                        # Shared cameras can deny one endpoint independently.
+                        return None
+                    if renewed:
+                        raise
+                except PetcubeError:
+                    return None
+
+                renewed = True
+                try:
+                    session = await account.refresh(
+                        self.hass, self.entry, expired=session
+                    )
                 except AuthenticationError as err:
                     raise ConfigEntryAuthFailed("Petcube session expired") from err
-                except PetcubeError:
-                    return Snapshot(None, {})
-                try:
-                    return await self._read()
-                except AuthenticationError:
-                    return Snapshot(None, {})
+                return await read(request, argument)
+
+            details = None
+            try:
+                details = await read(account.api.details, self.camera)
+                if details is not None:
+                    self.camera = replace(self.camera, firmware=details.firmware)
+                settings = await read(account.api.settings, self.camera.id)
+            except PetcubeError:
+                # Renewal failed or the new token was rejected. Keep valid details.
+                settings = None
+            return Snapshot(details, settings or {})
 
     @callback
     def _publish_settings(self, settings: dict[str, bool]) -> None:

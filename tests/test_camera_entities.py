@@ -276,3 +276,30 @@ async def test_poll_queued_behind_unload_skips_network(hass, camera, aioclient_m
         assert await unloading
         assert await poll == camera.data
     assert aioclient_mock.call_count == 0
+
+
+@pytest.mark.parametrize("details_status", [200, 503])
+async def test_settings_can_renew_independently(
+    hass, camera, aioclient_mock, details_status
+):
+    """A settings 401 should not discard a valid detail read or depend on one."""
+    api = camera.account.api
+    renew = api.refresh
+    aioclient_mock.get(DETAILS, status=details_status, json={"online": True})
+    aioclient_mock.get(SETTINGS, status=401)
+
+    async def expired(*args):
+        assert [str(c[1]) for c in aioclient_mock.mock_calls] == [DETAILS, SETTINGS]
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(REFRESH, json={"token": "second"})
+        aioclient_mock.get(SETTINGS, json={"ptt": True})
+        return await renew(*args)
+
+    with patch.object(api, "refresh", expired):
+        await camera.async_refresh()
+    assert [str(c[1]) for c in aioclient_mock.mock_calls] == [REFRESH, SETTINGS]
+    assert aioclient_mock.mock_calls[-1][3]["Authorization"] == "Bearer second"
+    assert hass.states.get(ONLINE).state == (
+        "on" if details_status == 200 else "unavailable"
+    )
+    assert hass.states.get(PTT).state == "on"
