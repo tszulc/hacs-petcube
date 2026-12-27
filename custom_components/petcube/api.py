@@ -15,6 +15,12 @@ _HEADERS = {
 }
 
 
+AUDIO_SETTINGS = {
+    "hear_pet": "audio:let-me-hear-my-pet",
+    "pet_hears_me": "audio:let-my-pet-hear-me",
+    "push_to_talk": "ptt",
+}
+
 STRENGTHS = {"low": 33, "medium": 66, "high": 99}
 
 
@@ -50,6 +56,7 @@ class Camera:
     name: str
     model: str | None
     firmware: str | None
+    online: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -65,6 +72,13 @@ def _identifier(value: Any) -> str:
     if type(value) not in (str, int) or not str(value).strip():
         raise InvalidResponse
     return str(value).strip()
+
+
+def _boolean(value: Any) -> bool | None:
+    """Accept only explicit booleans and binary integer flags."""
+    if type(value) in (int, bool) and value in (0, 1):
+        return bool(value)
+    return None
 
 
 def _text(value: Any) -> str | None:
@@ -84,13 +98,14 @@ class PetcubeApi:
         bearer: str | None = None,
         body: dict | None = None,
         command: bool = False,
+        method: str | None = None,
     ) -> Any:
         headers = _HEADERS.copy()
         if bearer:
             headers["Authorization"] = f"Bearer {bearer}"
         try:
             async with self._http.request(
-                "GET" if body is None else "POST",
+                method or ("GET" if body is None else "POST"),
                 f"{_ROOT}/{path}",
                 headers=headers,
                 json=body,
@@ -107,7 +122,7 @@ class PetcubeApi:
                     raise _NotFound
                 if not 200 <= response.status < 300:
                     raise PetcubeError
-                # A launch may succeed with an empty body.
+                # Commands may succeed with an empty body.
                 if command and not await response.read():
                     return None
                 payload = await response.json(content_type=None)
@@ -192,5 +207,51 @@ class PetcubeApi:
                 _text(item.get("name")) or f"Petcube {key}",
                 _text(item.get("device_type")),
                 _text(item.get("soft_ver")),
+                _boolean(item.get("online")),
             )
         return list(cameras.values())
+
+    async def details(self, session: Session, camera: Camera) -> Camera:
+        """Read connectivity and installed firmware without guessing online status."""
+        data = await self._request(
+            f"petcubes/{quote(camera.id, safe='')}", bearer=session.access_token
+        )
+        if not isinstance(data, dict) or str(data.get("id", camera.id)) != camera.id:
+            raise InvalidResponse
+        return Camera(
+            camera.id,
+            camera.name,
+            camera.model,
+            _text(data.get("soft_ver")) or camera.firmware,
+            _boolean(data.get("online", camera.online)),
+        )
+
+    async def settings(self, session: Session, camera_id: str) -> dict[str, bool]:
+        """Return supported audio defaults only, never sharing or account data."""
+        data = await self._request(
+            f"petcubes/{quote(camera_id, safe='')}/settings",
+            bearer=session.access_token,
+        )
+        if not isinstance(data, dict):
+            raise InvalidResponse
+        return {
+            key: flag
+            for key, wire in AUDIO_SETTINGS.items()
+            if (flag := _boolean(data.get(wire))) is not None
+        }
+
+    async def set_audio(
+        self, session: Session, camera_id: str, key: str, enabled: bool
+    ) -> None:
+        """Patch only the explicitly selected field. Callers read it back."""
+        result = await self._request(
+            f"petcubes/{quote(camera_id, safe='')}/settings",
+            method="PATCH",
+            bearer=session.access_token,
+            body={AUDIO_SETTINGS[key]: enabled},
+            command=True,
+        )
+        if result is False or (
+            isinstance(result, dict) and result.get("success") is False
+        ):
+            raise PetcubeError
