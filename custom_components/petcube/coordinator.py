@@ -38,7 +38,6 @@ class CameraCoordinator(DataUpdateCoordinator[Snapshot]):
             config_entry=entry,
             name=f"Petcube {camera.id}",
             update_interval=timedelta(minutes=2),
-            always_update=False,
         )
         self.camera = camera
         self.entry = entry

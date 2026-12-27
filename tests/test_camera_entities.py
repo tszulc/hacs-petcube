@@ -1,6 +1,8 @@
 """Exercise camera reads and writes through Home Assistant."""
 
+import asyncio
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
@@ -11,6 +13,7 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components.petcube.api import PetcubeError
 from custom_components.petcube.const import DOMAIN
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -168,3 +171,37 @@ async def test_audio_write_preserves_poll_deadline(
     assert hass.states.get(ONLINE).state == "on"
     assert hass.states.get(PTT).state == "on"
     assert aioclient_mock.call_count == 2
+
+
+async def test_overlapping_poll_restores_unchanged_settings(
+    hass, camera, aioclient_mock
+):
+    """The poll's initial snapshot predates a failed write on the same camera."""
+    writing = asyncio.Event()
+    poll_started = asyncio.Event()
+    read = camera._async_update_data
+
+    async def poll():
+        poll_started.set()
+        return await read()
+
+    async def blocked_write(*args):
+        writing.set()
+        await poll_started.wait()
+        raise PetcubeError
+
+    aioclient_mock.get(DETAILS, json={"online": False, "soft_ver": "1.1"})
+    aioclient_mock.get(SETTINGS, json={"ptt": False, "audio:let-me-hear-my-pet": True})
+    with (
+        patch.object(camera.account.api, "set_audio", blocked_write),
+        patch.object(camera, "_async_update_data", poll),
+    ):
+        async with asyncio.timeout(5):
+            write = asyncio.create_task(camera.async_set_audio("push_to_talk", True))
+            await writing.wait()
+            refresh = asyncio.create_task(camera.async_refresh())
+            with pytest.raises(HomeAssistantError):
+                await write
+            await refresh
+    assert hass.states.get(PTT).state == "off"
+    assert hass.states.get("switch.kitchen_hear_my_pet").state == "on"
