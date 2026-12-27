@@ -205,3 +205,28 @@ async def test_overlapping_poll_restores_unchanged_settings(
             await refresh
     assert hass.states.get(PTT).state == "off"
     assert hass.states.get("switch.kitchen_hear_my_pet").state == "on"
+
+
+async def test_cancelled_confirmation_invalidates_audio(hass, camera, aioclient_mock):
+    """A cancelled read cannot prove a successfully requested change was rejected."""
+    confirming = asyncio.Event()
+
+    async def blocked_read(*args):
+        confirming.set()
+        await asyncio.Event().wait()
+
+    aioclient_mock.patch(SETTINGS, status=204)
+    with patch.object(camera.account.api, "settings", blocked_read):
+        async with asyncio.timeout(5):
+            task = asyncio.create_task(camera.async_set_audio("push_to_talk", True))
+            await confirming.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+    assert aioclient_mock.call_count == 1
+    assert hass.states.get(PTT).state == "unavailable"
+    assert hass.states.get(ONLINE).state == "off"
+    aioclient_mock.get(DETAILS, json={"online": True})
+    aioclient_mock.get(SETTINGS, json={"ptt": True})
+    await camera.async_refresh()
+    assert hass.states.get(PTT).state == "on"

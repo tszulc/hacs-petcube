@@ -1,7 +1,7 @@
 """Poll each Petcube independently and serialize reads with settings changes."""
 
 import logging
-from asyncio import Lock
+from asyncio import CancelledError, Lock
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
@@ -100,6 +100,10 @@ class CameraCoordinator(DataUpdateCoordinator[Snapshot]):
                 settings = await self.account.api.settings(
                     self.account.session, self.camera.id
                 )
+            except CancelledError:
+                # The camera may already have accepted a privacy-sensitive change.
+                self._publish_settings({})
+                raise
             except PetcubeError as err:
                 self._publish_settings({})
                 raise HomeAssistantError(
