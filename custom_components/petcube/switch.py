@@ -1,5 +1,7 @@
 """Petcube audio defaults for live sessions."""
 
+from functools import partial
+
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
@@ -20,17 +22,16 @@ async def async_setup_entry(
     added = set()
 
     @callback
-    def discover() -> None:
-        for camera in entry.runtime_data.cameras:
-            for key in camera.data.settings:
-                identity = (camera.camera.id, key)
-                if identity not in added:
-                    added.add(identity)
-                    async_add_entities([AudioSetting(camera, key)])
+    def discover(camera: CameraCoordinator) -> None:
+        for key in camera.data.settings:
+            identity = (camera.camera.id, key)
+            if identity not in added:
+                added.add(identity)
+                async_add_entities([AudioSetting(camera, key)])
 
     for camera in entry.runtime_data.cameras:
-        entry.async_on_unload(camera.async_add_listener(discover))
-    discover()
+        entry.async_on_unload(camera.async_add_listener(partial(discover, camera)))
+        discover(camera)
 
 
 class AudioSetting(CameraEntity, SwitchEntity):
