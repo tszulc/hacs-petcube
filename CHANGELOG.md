@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.0](https://github.com/tszulc/hacs-petcube/compare/v0.1.0...v0.2.0) (2026-12-27)
+
+
+### Features
+
+* add dispense buttons and per-camera throwing strength for Petcube Bites ([ca362ca](https://github.com/tszulc/hacs-petcube/commit/ca362ca05314198832c234adc8f5688bb15a6015))
+* expose camera connectivity, installed firmware and audio preferences ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+* read Petcube camera details and patch individual audio settings ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+* send a single Petcube treat launch at the selected strength ([ca362ca](https://github.com/tszulc/hacs-petcube/commit/ca362ca05314198832c234adc8f5688bb15a6015))
+
+
+### Bug Fixes
+
+* drain active treat requests before replacing dispenser locks on reload ([ca362ca](https://github.com/tszulc/hacs-petcube/commit/ca362ca05314198832c234adc8f5688bb15a6015))
+* invalidate unconfirmed audio settings on cancellation ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+* preserve the camera polling deadline after audio writes and failed confirmations ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+* renew expired sessions on either camera read without losing valid details ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+* report connectivity only from the latest camera detail response ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+* restore audio switches when a failed write overlaps a poll ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+* skip queued Petcube polls once an entry begins unloading ([9fe92d1](https://github.com/tszulc/hacs-petcube/commit/9fe92d132457cb7414828db5e0cf00327c1f00d1))
+
 ## 0.1.0 (2026-12-26)
 
 
