@@ -230,3 +230,33 @@ async def test_cancelled_confirmation_invalidates_audio(hass, camera, aioclient_
     aioclient_mock.get(SETTINGS, json={"ptt": True})
     await camera.async_refresh()
     assert hass.states.get(PTT).state == "on"
+
+
+async def test_poll_recovers_with_new_bearer(hass, camera, aioclient_mock):
+    """Return 401 on the first read, then accept only the renewed session."""
+    api = camera.account.api
+    renew = api.refresh
+    aioclient_mock.get(DETAILS, status=401)
+
+    async def after_expiry(*args):
+        assert aioclient_mock.call_count == 1
+        assert aioclient_mock.mock_calls[0][3]["Authorization"] == "Bearer fresh"
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(REFRESH, json={"token": "second"})
+        aioclient_mock.get(DETAILS, json={"online": True})
+        aioclient_mock.get(SETTINGS, json={"ptt": True})
+        return await renew(*args)
+
+    with patch.object(api, "refresh", after_expiry):
+        await camera.async_refresh()
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == [
+        REFRESH,
+        DETAILS,
+        SETTINGS,
+    ]
+    assert [call[3]["Authorization"] for call in aioclient_mock.mock_calls[1:]] == [
+        "Bearer second",
+        "Bearer second",
+    ]
+    assert hass.states.get(ONLINE).state == "on"
+    assert hass.states.get(PTT).state == "on"
