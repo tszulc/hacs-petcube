@@ -92,6 +92,26 @@ async def test_no_cameras(hass, aioclient_mock):
     assert not hass.config_entries.async_entries(DOMAIN)
 
 
+async def test_legacy_reauth_rejects_already_configured_account(hass, aioclient_mock):
+    mock_account(aioclient_mock)
+    existing = MockConfigEntry(
+        domain=DOMAIN, unique_id="42", data={"refresh_token": "saved"}
+    )
+    existing.add_to_hass(hass)
+    legacy = MockConfigEntry(domain=DOMAIN, unique_id=None, data={})
+    legacy.add_to_hass(hass)
+
+    form = await legacy.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], CREDENTIALS
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert legacy.unique_id is None
+    assert not legacy.data
+    assert existing.data == {"refresh_token": "saved"}
+
+
 @pytest.mark.parametrize("original", [None, "42", "99"])
 async def test_reauthentication(hass, aioclient_mock, original):
     mock_account(aioclient_mock)
