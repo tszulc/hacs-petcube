@@ -138,3 +138,51 @@ async def test_invalid_login_or_profile(api, aioclient_mock, login):
     with pytest.raises(InvalidResponse):
         await api.login("test@example.org", "secret")
     assert aioclient_mock.call_count == (2 if login else 1)
+
+
+@pytest.mark.parametrize("strength,value", [("low", 33), ("medium", 66), ("high", 99)])
+async def test_dispense(api, aioclient_mock, strength, value):
+    url = f"{ROOT}/deviceActivity/treats/launch/7"
+    aioclient_mock.post(url, status=204)
+    await api.dispense(Session("42", "access", "refresh"), "7", strength)
+    assert aioclient_mock.call_count == 1
+    method, target, data, headers = aioclient_mock.mock_calls[0]
+    assert method == "POST"
+    assert str(target) == url
+    assert data == {"strength": value}
+    assert headers["Authorization"] == "Bearer access"
+
+
+async def test_invalid_strength_never_posts(api, aioclient_mock):
+    with pytest.raises(ValueError):
+        await api.dispense(Session("42", "access", "refresh"), "7", "max")
+    assert aioclient_mock.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"status": 400},
+        {"status": 401},
+        {"status": 503},
+        {"exc": TimeoutError()},
+        {"json": {"data": {"success": False}}},
+    ],
+)
+async def test_no_launch_retries(api, aioclient_mock, response):
+    aioclient_mock.post(f"{ROOT}/deviceActivity/treats/launch/7", **response)
+    with pytest.raises(PetcubeError) as error:
+        await api.dispense(Session("42", "access", "refresh"), "7", "low")
+    assert isinstance(error.value, AuthenticationError) == (
+        response.get("status") == 401
+    )
+    assert aioclient_mock.call_count == 1
+
+
+async def test_launch_failure_envelope(api, aioclient_mock):
+    aioclient_mock.post(
+        f"{ROOT}/deviceActivity/treats/launch/7", json={"success": False, "data": None}
+    )
+    with pytest.raises(PetcubeError):
+        await api.dispense(Session("42", "access", "refresh"), "7", "low")
+    assert aioclient_mock.call_count == 1

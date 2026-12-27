@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "button": {
+      "dispense_treat": {
+        "default": "mdi:bone"
+      }
+    },
+    "select": {
+      "throwing_strength": {
+        "default": "mdi:speedometer"
+      }
+    }
+  }
+}

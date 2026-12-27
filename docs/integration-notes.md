@@ -10,7 +10,7 @@ and network captures out of this repository.
 | --- | --- | --- |
 | Home Assistant running `aa17568` | One account loaded and one camera registered with zero entities | The entry loaded before the profile fallback and error changes. The original login failure was never isolated. |
 | Owner identification and HA registry | A Bites 2 Lite appeared as `Petcube Bites 3` with firmware `4.3.4.3033` | One observation. Preserve the API model and check capabilities before offering physical controls. |
-| Android 8.10.0 with no active Care plan | The owner confirmed live view, two-way audio and treat dispensing in the app | These are app capabilities. HA currently exposes device metadata only. |
+| Android 8.10.0 with no active Care plan | The owner confirmed live view, two-way audio and treat dispensing in the app | These are app capabilities. HA's new treat controls have only been exercised in offline tests. |
 | Offline HA tests | Simulated login, refresh, registry setup, reload, duplicate accounts and reauthentication | No live test of token expiry, profile fallback, or command delivery. |
 
 ## Account and device discovery
@@ -44,7 +44,7 @@ For a future failure, collect the **step and status only**. A 400, 401 or 403
 at password sign-in and a rejected session during profile or camera lookup
 require different investigation.
 
-## Next milestone: treat controls
+## Treat controls
 
 The Android client declares `PrivateApi.makeThrowLaunch` as
 `POST deviceActivity/treats/launch/{id}`. The community client sends a
@@ -54,17 +54,17 @@ They have not been confirmed on this Lite. Android also has a native
 `BitesLaunch` path. Whether the REST request works outside a video session
 on this model is still open.
 
-- First confirm the device's capabilities and units. Do not map every
-  `Petcube Bites 3` to the Lite based on this single observation.
-- Keep an authenticated client in the entry's runtime data for future
-  actions. Serialize token renewal and preserve rotated tokens. Use a
-  per-device strength selector and an explicit dispense button. Changing
-  strength, setup and reload should never actuate the dispenser.
-- Mock success, expired sessions, ambiguous timeouts and concurrent presses.
-  Never replay a launch automatically after a timeout. A timeout may mean
-  the command already reached the motor.
-- Only test a real dispense with the owner present and explicit approval.
-  Verify one press gives one launch at the lowest confirmed strength.
+The current integration matches the reported Bites model names and uses
+these three strengths. It does not assume that every Bites 3 is a Lite.
+The account runtime serializes refresh token rotation. Each dispenser has a
+local strength and an in-flight lock. The selector restores its last HA
+state, with Low as the fallback. The button renews the session before
+posting once. The server's acknowledgement cannot confirm motor movement.
+
+The remaining work is a supervised live test with explicit approval.
+Verify the device offers controls, check that changing strength does not
+dispense, and verify one press at Low results in one throw. Confirm the
+strength mapping before relying on it in automations.
 
 ## Separate investigation: live media
 
