@@ -65,6 +65,8 @@ class CameraCoordinator(DataUpdateCoordinator[Snapshot]):
     async def _async_update_data(self) -> Snapshot:
         """On expiry renew once and replay only reads."""
         async with self.lock:
+            if self.account.unloading:
+                return self.data
             session = self.account.session
             try:
                 return await self._read()

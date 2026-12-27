@@ -260,3 +260,19 @@ async def test_poll_recovers_with_new_bearer(hass, camera, aioclient_mock):
     ]
     assert hass.states.get(ONLINE).state == "on"
     assert hass.states.get(PTT).state == "on"
+
+
+async def test_poll_queued_behind_unload_skips_network(hass, camera, aioclient_mock):
+    """Unload must keep a late poll from renewing an obsolete session."""
+    async with asyncio.timeout(5):
+        async with camera.lock:
+            unloading = asyncio.create_task(
+                hass.config_entries.async_unload(camera.entry.entry_id)
+            )
+            while not camera.account.unloading:
+                await asyncio.sleep(0)
+            poll = asyncio.create_task(camera._async_update_data())
+            await asyncio.sleep(0)
+        assert await unloading
+        assert await poll == camera.data
+    assert aioclient_mock.call_count == 0
