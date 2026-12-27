@@ -81,10 +81,12 @@ async def test_no_retry_or_sensitive_error(api, aioclient_mock, status, error):
     assert aioclient_mock.call_count == 1
 
 
-async def test_legacy_login_response_is_not_usable(api, aioclient_mock):
-    aioclient_mock.post(
-        f"{ROOT}/login", json={"data": {"user": {"id": 42}, "token": "legacy"}}
-    )
+@pytest.mark.parametrize(
+    "tokens",
+    [{"token": "legacy"}, {"access_token": "short"}, {"refresh_token": "long"}],
+)
+async def test_login_requires_both_tokens(api, aioclient_mock, tokens):
+    aioclient_mock.post(f"{ROOT}/login", json={"data": {"user": {"id": 42}, **tokens}})
     with pytest.raises(InvalidResponse):
         await api.login("test@example.org", "secret")
 
@@ -166,6 +168,7 @@ async def test_invalid_strength_never_posts(api, aioclient_mock):
         {"status": 401},
         {"status": 503},
         {"exc": TimeoutError()},
+        {"json": {"data": False}},
         {"json": {"data": {"success": False}}},
     ],
 )
