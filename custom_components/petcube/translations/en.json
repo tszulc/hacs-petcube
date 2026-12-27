@@ -40,6 +40,27 @@
           "high": "High"
         }
       }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "sensor": {
+      "firmware": {
+        "name": "Firmware"
+      }
+    },
+    "switch": {
+      "hear_pet": {
+        "name": "Hear my pet"
+      },
+      "pet_hears_me": {
+        "name": "Let my pet hear me"
+      },
+      "push_to_talk": {
+        "name": "Push-to-talk"
+      }
     }
   },
   "exceptions": {
@@ -54,6 +75,12 @@
     },
     "launch_failed": {
       "message": "Petcube did not confirm the request. Check the dispenser before trying again."
+    },
+    "setting_failed": {
+      "message": "Petcube could not confirm the setting. Check the Petcube app before trying again."
+    },
+    "setting_unavailable": {
+      "message": "The camera setting is unavailable."
     }
   }
 }

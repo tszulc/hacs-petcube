@@ -9,8 +9,15 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import AuthenticationError, PetcubeApi, PetcubeError
 from .const import CONF_REFRESH_TOKEN, DOMAIN
 from .controls import Account, PetcubeEntry
+from .coordinator import CameraCoordinator
 
-PLATFORMS = (Platform.SELECT, Platform.BUTTON)
+PLATFORMS = (
+    Platform.SELECT,
+    Platform.BUTTON,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.SWITCH,
+)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PetcubeEntry) -> bool:
@@ -29,18 +36,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: PetcubeEntry) -> bool:
     except PetcubeError as err:
         raise ConfigEntryNotReady("Could not retrieve Petcube devices") from err
 
+    entry.runtime_data = account
     registry = dr.async_get(hass)
     for camera in cameras:
+        coordinator = CameraCoordinator(hass, entry, camera)
+        account.cameras.append(coordinator)
+        await coordinator.async_refresh()
         registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, camera.id)},
             manufacturer="Petcube",
             name=camera.name,
             model=camera.model,
-            sw_version=camera.firmware,
+            sw_version=(coordinator.data.camera or camera).firmware,
         )
         account.add_camera(camera)
-    entry.runtime_data = account
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -54,6 +64,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: PetcubeEntry) -> bool:
         # Drain all accepted commands before a reload can create new locks.
         for dispenser in account.dispensers:
             async with dispenser.busy:
+                pass
+        for coordinator in account.cameras:
+            async with coordinator.lock:
                 pass
         unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
         return unloaded

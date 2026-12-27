@@ -10,6 +10,29 @@ Bites cameras also expose a **Dispense treat** button and a **Throwing
 strength** selector. Live video, event notifications and two-way audio
 are still under investigation.
 
+## Status, firmware and audio settings
+
+The integration reads device details and settings at setup and every two
+minutes. Reload the entry to discover new cameras.
+
+| Entity | Meaning |
+| --- | --- |
+| Online | Petcube's explicit connectivity flag. Missing status is unknown. A failed detail request makes this entity unavailable. |
+| Firmware | Installed software version reported by Petcube. It never installs updates. |
+| Hear my pet | Camera audio setting for hearing your pet. |
+| Let my pet hear me | Audio setting for the other direction. |
+| Push-to-talk | Petcube's push-to-talk preference. |
+
+Audio switches appear only for settings the service reports as boolean
+values. Check microphone privacy before changing a shared camera. These
+are camera preferences, not a microphone stream or a live talk button.
+A change sends one field and reads the settings back. If the result is
+uncertain, check the Petcube app before trying again. The integration
+never automatically repeats a settings change.
+
+These entities have been tested with simulated responses. Availability and
+the effect of each preference still need verification on real devices.
+
 ## Treat controls
 
 Controls appear for the Bites, Bites 2, Bites 2 Lite and Bites 3 model
